@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWS Bedrock AgentCore 학습 가이드</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --bg-elev: #1a2129;
+    --bg-card: #1e2630;
+    --border: #2d3742;
+    --text: #e4e8ec;
+    --text-dim: #9aa6b2;
+    --accent: #ff9900;
+    --accent-dim: #cc7a00;
+    --blue: #4a9eff;
+    --green: #3fb950;
+    --code-bg: #11161c;
+    --sidebar-w: 280px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== Layout ===== */
+  .layout { display: flex; }
+  .sidebar {
+    width: var(--sidebar-w);
+    height: 100vh;
+    position: fixed;
+    top: 0; left: 0;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 24px 0;
+    z-index: 100;
+  }
+  .main {
+    margin-left: var(--sidebar-w);
+    flex: 1;
+    max-width: 920px;
+    padding: 48px 56px 120px;
+  }
+
+  /* ===== Sidebar ===== */
+  .brand { padding: 0 24px 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .brand .sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .brand .badge {
+    display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 600;
+    background: rgba(255,153,0,0.15); color: var(--accent);
+    padding: 2px 8px; border-radius: 4px;
+  }
+  .nav-group { margin-bottom: 8px; }
+  .nav-group-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px;
+    color: var(--text-dim); padding: 12px 24px 6px; font-weight: 700;
+  }
+  .nav a {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 24px; color: var(--text-dim);
+    text-decoration: none; font-size: 14px;
+    border-left: 3px solid transparent; transition: all .15s;
+  }
+  .nav a:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+  .nav a.active { color: var(--accent); border-left-color: var(--accent); background: rgba(255,153,0,0.06); }
+  .nav a .dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    border: 1.5px solid var(--text-dim); transition: all .2s;
+  }
+  .nav a.done .dot { background: var(--green); border-color: var(--green); }
+
+  /* ===== Progress bar (sidebar) ===== */
+  .progress-box { padding: 16px 24px; margin-top: 16px; border-top: 1px solid var(--border); }
+  .progress-box .label { font-size: 12px; color: var(--text-dim); display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .progress-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); transition: width .4s ease; }
+  .reset-btn {
+    margin-top: 12px; width: 100%; font-size: 12px; color: var(--text-dim);
+    background: transparent; border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px; cursor: pointer; transition: all .15s;
+  }
+  .reset-btn:hover { color: var(--text); border-color: var(--text-dim); }
+
+  /* ===== Content ===== */
+  section { display: none; animation: fade .25s ease; }
+  section.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .page-tag {
+    display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: rgba(255,153,0,0.1); padding: 4px 10px; border-radius: 5px; margin-bottom: 16px;
+  }
+  h2.page-title { font-size: 32px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 8px; }
+  .lead { font-size: 16px; color: var(--text-dim); margin-bottom: 32px; }
+
+  h3 { font-size: 22px; font-weight: 700; margin: 40px 0 14px; letter-spacing: -0.3px; }
+  h4 { font-size: 16px; font-weight: 700; margin: 26px 0 10px; color: var(--text); }
+  p { margin-bottom: 14px; color: var(--text); }
+  ul, ol { margin: 0 0 16px; padding-left: 24px; }
+  li { margin-bottom: 6px; }
+  a.inline { color: var(--blue); text-decoration: none; }
+  a.inline:hover { text-decoration: underline; }
+  strong { color: #fff; font-weight: 700; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 36px 0; }
+
+  /* ===== Cards / callouts ===== */
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px 22px; margin: 18px 0;
+  }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+  .meta-item { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .meta-item .k { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); }
+  .meta-item .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+
+  .callout { border-left: 3px solid var(--blue); background: rgba(74,158,255,0.07); padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 18px 0; }
+  .callout.warn { border-left-color: var(--accent); background: rgba(255,153,0,0.07); }
+  .callout.tip { border-left-color: var(--green); background: rgba(63,185,80,0.07); }
+  .callout .t { font-weight: 700; font-size: 13px; margin-bottom: 4px; display: block; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* ===== Tables ===== */
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 14px; border: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--bg-elev); font-weight: 700; font-size: 13px; }
+  td code { white-space: nowrap; }
+
+  /* ===== Code blocks ===== */
+  .code-wrap { position: relative; margin: 16px 0; }
+  pre {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.6;
+  }
+  pre code { font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; color: #d6deeb; }
+  code {
+    font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px;
+    font-size: 0.9em; color: #ffcb8c;
+  }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px;
+    background: var(--bg-elev); border: 1px solid var(--border); color: var(--text-dim);
+    font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all .15s;
+  }
+  .copy-btn:hover { color: var(--text); border-color: var(--text-dim); }
+  .copy-btn.copied { color: var(--green); border-color: var(--green); }
+  .comment { color: #637777; }
+
+  /* ===== Step list (labs) ===== */
+  .step { display: flex; gap: 16px; margin: 24px 0; }
+  .step-num {
+    flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(255,153,0,0.15); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
+  }
+  .step-body { flex: 1; padding-top: 2px; }
+  .step-body h4 { margin-top: 0; }
+
+  /* ===== Checklist ===== */
+  .checklist { list-style: none; padding: 0; margin: 20px 0; }
+  .checklist li { margin: 0; }
+  .checklist label {
+    display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px;
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 8px; cursor: pointer; transition: all .15s; user-select: none;
+  }
+  .checklist label:hover { border-color: var(--text-dim); }
+  .checklist input { display: none; }
+  .checklist .box {
+    flex-shrink: 0; width: 20px; height: 20px; border-radius: 5px; margin-top: 1px;
+    border: 2px solid var(--text-dim); display: flex; align-items: center; justify-content: center;
+    transition: all .15s; font-size: 13px; color: var(--bg);
+  }
+  .checklist input:checked + .box { background: var(--green); border-color: var(--green); }
+  .checklist input:checked + .box::after { content: "✓"; }
+  .checklist input:checked ~ .txt { color: var(--text-dim); text-decoration: line-through; }
+  .checklist .txt { flex: 1; }
+
+  /* ===== Pills / step nav ===== */
+  .pager { display: flex; justify-content: space-between; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border); }
+  .pager a {
+    text-decoration: none; color: var(--text); font-size: 14px;
+    padding: 10px 18px; border: 1px solid var(--border); border-radius: 8px; transition: all .15s;
+  }
+  .pager a:hover { border-color: var(--accent); color: var(--accent); }
+  .pager .spacer { flex: 1; }
+
+  .arch {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px; font-family: "SF Mono", Menlo, monospace; font-size: 12px;
+    line-height: 1.5; color: #9fb3c8; overflow-x: auto; white-space: pre;
+  }
+
+  .mobile-toggle { display: none; }
+  @media (max-width: 880px) {
+    .sidebar { transform: translateX(-100%); transition: transform .25s; }
+    .sidebar.open { transform: none; }
+    .main { margin-left: 0; padding: 72px 20px 80px; }
+    .meta-grid { grid-template-columns: 1fr; }
+    .mobile-toggle {
+      display: flex; position: fixed; top: 14px; left: 14px; z-index: 200;
+      background: var(--accent); color: #000; border: none; width: 44px; height: 44px;
+      border-radius: 10px; font-size: 20px; cursor: pointer; align-items: center; justify-content: center;
+    }
+  }
+</style>
+</head>
+<body>
+<button class="mobile-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')">☰</button>
+<div class="layout">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>AgentCore 학습 가이드</h1>
+      <div class="sub">Amazon Bedrock AgentCore</div>
+      <span class="badge">GA · 2025.10</span>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">
+        <div class="nav-group-title">기초</div>
+        <a data-target="overview" class="active"><span class="dot"></span> 01. 개요</a>
+        <a data-target="plan"><span class="dot"></span> 02. 학습 계획</a>
+        <a data-target="setup"><span class="dot"></span> 03. 사전 준비</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">실습 랩</div>
+        <a data-target="lab01"><span class="dot"></span> Lab 01 · 첫 에이전트</a>
+        <a data-target="lab02"><span class="dot"></span> Lab 02 · 메모리</a>
+        <a data-target="lab03"><span class="dot"></span> Lab 03 · Gateway</a>
+        <a data-target="lab04"><span class="dot"></span> Lab 04 · 빌트인 도구</a>
+        <a data-target="lab05"><span class="dot"></span> Lab 05 · Identity & 관측성</a>
+      </div>
+    </nav>
+    <div class="progress-box">
+      <div class="label"><span>전체 진행률</span><span id="pct">0%</span></div>
+      <div class="progress-track"><div class="progress-fill" id="fill"></div></div>
+      <button class="reset-btn" onclick="resetProgress()">진행 상황 초기화</button>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+
+    <!-- ============ OVERVIEW ============ -->
+    <section id="overview" class="active">
+      <span class="page-tag">01 · 개요</span>
+      <h2 class="page-title">Amazon Bedrock AgentCore란?</h2>
+      <p class="lead">프레임워크·모델에 종속되지 않고 AI 에이전트를 프로덕션 수준으로 빌드·배포·운영하는 모듈형 에이전트 플랫폼.</p>
+
+      <p>AgentCore는 <strong>AI 에이전트를 안전하게, 대규모로</strong> 운영하기 위한 AWS의 플랫폼입니다. 2025년 10월 정식 출시(GA)되었으며, 세션 관리·인증·메모리·관측성 같은 "차별화되지 않는 기반 인프라"를 대신 처리하여 개발자가 에이전트 로직에 집중하게 합니다.</p>
+
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">프레임워크</div><div class="v">무관 (Strands, LangGraph...)</div></div>
+        <div class="meta-item"><div class="k">모델</div><div class="v">무관 (Claude, Nova, Llama...)</div></div>
+        <div class="meta-item"><div class="k">인프라</div><div class="v">서버리스 · 관리 불필요</div></div>
+      </div>
+
+      <h3>핵심 특징</h3>
+      <ul>
+        <li><strong>프레임워크 무관</strong> — CrewAI, LangGraph, LlamaIndex, Strands, OpenAI Agents SDK, Google ADK 등과 동작</li>
+        <li><strong>모델 무관</strong> — Anthropic Claude, Amazon Nova, Meta Llama, Mistral, OpenAI, Gemini 등 Bedrock 안팎 모델 지원</li>
+        <li><strong>인프라 관리 불필요</strong> — 서버리스 런타임, 세션 격리, 스케일링을 AWS가 처리</li>
+        <li><strong>표준 프로토콜</strong> — MCP(Model Context Protocol), A2A(Agent2Agent) 지원</li>
+      </ul>
+
+      <h3>구성 서비스 (핵심 · GA)</h3>
+      <table>
+        <thead><tr><th>서비스</th><th>한 줄 설명</th><th>언제 쓰나</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Runtime</strong></td><td>서버리스 실행 환경. 세션 격리, 빠른 콜드스타트, 장시간 실행</td><td>에이전트를 안전한 엔드포인트로 배포·스케일링</td></tr>
+          <tr><td><strong>Memory</strong></td><td>단기(멀티턴) + 장기(세션 간 지속) 메모리</td><td>맥락 기억·과거 경험 학습</td></tr>
+          <tr><td><strong>Gateway</strong></td><td>API/Lambda를 MCP 호환 도구로 변환</td><td>외부 도구를 코드 재작성 없이 연결</td></tr>
+          <tr><td><strong>Identity</strong></td><td>에이전트 ID, 인증·자격증명 관리 (OAuth 2.0 볼트)</td><td>AWS/서드파티 안전 접근</td></tr>
+          <tr><td><strong>Code Interpreter</strong></td><td>격리 샌드박스 코드 실행 (Python/JS/TS)</td><td>계산·데이터 분석·시각화</td></tr>
+          <tr><td><strong>Browser</strong></td><td>클라우드 관리형 브라우저 런타임</td><td>웹 자동화·정보 추출</td></tr>
+          <tr><td><strong>Observability</strong></td><td>OTEL 기반 추적·디버깅, CloudWatch 통합</td><td>실행 경로 검사·병목 디버깅</td></tr>
+        </tbody>
+      </table>
+
+      <h4>프리뷰 / 추가 기능</h4>
+      <table>
+        <thead><tr><th>서비스</th><th>설명</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Harness</strong></td><td>코드 없이 설정 파일만으로 에이전트 루프를 AWS가 실행</td></tr>
+          <tr><td><strong>Evaluations</strong></td><td>세션/트레이스 기반 자동 품질 평가</td></tr>
+          <tr><td><strong>Policy</strong></td><td>Cedar/자연어로 도구 호출 전 결정론적 가드레일</td></tr>
+          <tr><td><strong>Registry</strong></td><td>조직 내 에이전트·MCP·도구 중앙 카탈로그</td></tr>
+          <tr><td><strong>Payments</strong></td><td>x402 프로토콜 기반 에이전트 마이크로결제</td></tr>
+        </tbody>
+      </table>
+
+      <h3>아키텍처 한눈에 보기</h3>
+      <div class="arch">                ┌─────────────────────────────────────────────┐
+   사용자/호출자 │              AgentCore Identity              │  ← 인바운드 인증 (IAM/JWT)
+       │        │  (에이전트 ID, 토큰 볼트, OAuth 2.0)         │
+       ▼        └─────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                     AgentCore Runtime                          │
+│   (서버리스, 세션 격리, 콜드스타트, 장시간 실행)              │
+│   ┌────────────────────────────────────────────────────┐     │
+│   │  에이전트 코드 (Strands / LangGraph / ...)          │     │
+│   │      + 파운데이션 모델 (Claude / Nova / ...)        │     │
+│   └────────────────────────────────────────────────────┘     │
+│        │              │                │            │          │
+│        ▼              ▼                ▼            ▼          │
+│   ┌─────────┐   ┌──────────┐   ┌────────────┐  ┌──────────┐  │
+│   │ Memory  │   │ Gateway  │   │   Code     │  │ Browser  │  │
+│   │(단기/   │   │(MCP 도구)│   │Interpreter │  │          │  │
+│   │ 장기)   │   │   │      │   │            │  │          │  │
+│   └─────────┘   └───┼──────┘   └────────────┘  └──────────┘  │
+└─────────────────────┼──────────────────────────────────────-─┘
+                      ▼ (아웃바운드 인증)
+            외부 API / Lambda / SaaS (Slack, Salesforce, JIRA...)
+
+      ───── AgentCore Observability (OTEL → CloudWatch) ─────
+                 모든 단계의 트레이스·로그·메트릭</div>
+
+      <h3>대표 활용 사례</h3>
+      <ul>
+        <li><strong>에이전트</strong> — 고객 지원, 워크플로 자동화, 데이터 분석, 코딩 어시스턴트</li>
+        <li><strong>도구 / MCP 서버</strong> — 기존 API·DB·서비스를 MCP 도구로 변환해 노출</li>
+        <li><strong>에이전트 플랫폼</strong> — 승인된 도구·공유 메모리·거버넌스가 적용된 빌드 경로 제공</li>
+      </ul>
+
+      <div class="callout warn">
+        <span class="t">⚡ 두 가지 개발 방식</span>
+        <p><strong>코드 기반 (기본·GA)</strong>: Python으로 에이전트 루프 직접 작성, 완전한 제어. 이 가이드의 실습은 주로 이 방식.<br>
+        <strong>관리형 Harness (프리뷰)</strong>: 설정 파일만으로 AgentCore가 루프 실행. 가장 빠른 경로.</p>
+      </div>
+
+      <div class="pager">
+        <span class="spacer"></span>
+        <a data-go="plan">다음: 학습 계획 →</a>
+      </div>
+    </section>
+
+    <!-- ============ PLAN ============ -->
+    <section id="plan">
+      <span class="page-tag">02 · 학습 계획</span>
+      <h2 class="page-title">단계별 학습 로드맵</h2>
+      <p class="lead">"이해(개념) → 실습(랩) → 검증(체크리스트)" 흐름으로 처음부터 프로덕션 운영까지.</p>
+
+      <h3>학습 목표</h3>
+      <ol>
+        <li>모듈형 서비스 구조와 각 서비스의 역할을 설명할 수 있다.</li>
+        <li>CLI로 에이전트를 스캐폴딩·배포·호출하는 전체 라이프사이클을 수행할 수 있다.</li>
+        <li>메모리, Gateway 도구, 빌트인 도구를 에이전트에 붙일 수 있다.</li>
+        <li>Identity로 인증을 구성하고 Observability로 동작을 추적·디버깅할 수 있다.</li>
+      </ol>
+
+      <h3>로드맵 & 진행 체크리스트</h3>
+      <p>아래 항목을 체크하면 사이드바의 전체 진행률에 반영됩니다.</p>
+
+      <h4>0단계 — 환경 준비 <span style="color:var(--text-dim);font-weight:400">(0.5일)</span></h4>
+      <ul class="checklist" data-section="plan">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">AWS 계정 및 자격증명 구성 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">Bedrock 모델 액세스 활성화 (Claude Sonnet 권장)</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">Node.js 20+, Python 3.10+ 설치 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">AgentCore CLI 설치</span></label></li>
+      </ul>
+
+      <h4>1단계 — 개념 이해 <span style="color:var(--text-dim);font-weight:400">(0.5일)</span></h4>
+      <ul class="checklist" data-section="plan">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">개요 정독 · 7개 핵심 서비스 역할 한 줄씩 설명해 보기</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">코드 기반 vs 관리형 Harness 방식 차이 이해</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">MCP / A2A 프로토콜이 왜 중요한지 이해</span></label></li>
+      </ul>
+
+      <h4>2~6단계 — 실습 랩</h4>
+      <table>
+        <thead><tr><th>단계</th><th>주제</th><th>서비스</th><th>예상</th></tr></thead>
+        <tbody>
+          <tr><td>2</td><td>첫 에이전트 배포</td><td>Runtime</td><td>1일</td></tr>
+          <tr><td>3</td><td>메모리</td><td>Memory</td><td>1일</td></tr>
+          <tr><td>4</td><td>도구 연동</td><td>Gateway</td><td>1~2일</td></tr>
+          <tr><td>5</td><td>빌트인 도구</td><td>Code Interpreter, Browser</td><td>1일</td></tr>
+          <tr><td>6</td><td>Identity & 관측성</td><td>Identity, Observability</td><td>1일</td></tr>
+        </tbody>
+      </table>
+
+      <h4>7단계 — 통합 미니 프로젝트 <span style="color:var(--text-dim);font-weight:400">(2~3일)</span></h4>
+      <div class="card">
+        <strong>예시: 고객 지원 어시스턴트</strong>
+        <ul style="margin-top:10px;margin-bottom:0">
+          <li>Runtime에 배포된 Strands 에이전트</li>
+          <li>Memory로 고객별 대화 맥락 유지</li>
+          <li>Gateway로 CRM/주문 조회 Lambda 연동</li>
+          <li>Code Interpreter로 주문 데이터 집계</li>
+          <li>Observability로 응답 품질·지연 모니터링</li>
+        </ul>
+      </div>
+      <ul class="checklist" data-section="plan">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">최소 2개 이상 서비스를 결합</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">로컬 테스트 → 배포 → 호출 전체 흐름 동작</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">트레이스로 도구 호출 흐름 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore remove all</code> + <code>deploy</code>로 리소스 정리</span></label></li>
+      </ul>
+
+      <div class="callout tip">
+        <span class="t">💡 학습 팁</span>
+        <p><strong>작게 시작</strong>하세요 — 메모리/도구 없는 단순 에이전트부터 배포하고 한 번에 하나씩 추가. <strong>비용 관리</strong> — 사용량 기반 과금이므로 실습 후 <code>agentcore remove all</code>로 꼭 정리. <strong>관측성 먼저 켜기</strong> — 디버깅이 훨씬 수월합니다.</p>
+      </div>
+
+      <h3>예상 소요 기간</h3>
+      <table>
+        <thead><tr><th>학습 강도</th><th>기간</th></tr></thead>
+        <tbody>
+          <tr><td>집중 (full-time)</td><td>약 1~1.5주</td></tr>
+          <tr><td>병행 (하루 1~2시간)</td><td>약 3~4주</td></tr>
+        </tbody>
+      </table>
+
+      <div class="pager">
+        <a data-go="overview">← 개요</a><span class="spacer"></span>
+        <a data-go="setup">다음: 사전 준비 →</a>
+      </div>
+    </section>
+
+    <!-- ============ SETUP ============ -->
+    <section id="setup">
+      <span class="page-tag">03 · 사전 준비</span>
+      <h2 class="page-title">실습 환경 준비</h2>
+      <p class="lead">실습 전 환경을 갖춥니다. 약 30분 소요됩니다.</p>
+
+      <h3>1. 필수 소프트웨어</h3>
+      <table>
+        <thead><tr><th>도구</th><th>버전</th><th>확인 명령</th></tr></thead>
+        <tbody>
+          <tr><td>Node.js</td><td>20 이상 (CLI가 npm 패키지)</td><td><code>node --version</code></td></tr>
+          <tr><td>npm</td><td>Node.js에 포함</td><td><code>npm --version</code></td></tr>
+          <tr><td>Python</td><td>3.10 이상</td><td><code>python3 --version</code></td></tr>
+          <tr><td>AWS CLI</td><td>최신</td><td><code>aws --version</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>2. AWS 계정 및 자격증명</h3>
+      <div class="code-wrap"><pre><code>aws configure
+<span class="comment"># 또는 프로파일 사용</span>
+aws configure --profile agentcore
+export AWS_PROFILE=agentcore</code></pre></div>
+      <p>확인:</p>
+      <div class="code-wrap"><pre><code>aws sts get-caller-identity</code></pre></div>
+
+      <h3>3. Bedrock 모델 액세스 활성화</h3>
+      <ol>
+        <li>AWS 콘솔 → <strong>Amazon Bedrock</strong> → <strong>Model access</strong></li>
+        <li><strong>Claude Sonnet 4</strong>(권장) 등 사용할 모델 액세스 활성화</li>
+        <li>사용 리전이 모델을 지원하는지 확인 (예: <code>us-east-1</code>, <code>us-west-2</code>)</li>
+      </ol>
+      <div class="callout"><p>Code Interpreter 등 일부 빌트인 도구는 Claude Sonnet 4.0 같은 특정 모델을 요구합니다.</p></div>
+
+      <h3>4. IAM 권한</h3>
+      <ul>
+        <li>AgentCore API 호출 권한 (<code>bedrock-agentcore:*</code>, <code>bedrock-agentcore-control:*</code>)</li>
+        <li>배포 시 CDK 부트스트랩 역할 assume 권한</li>
+        <li>Bedrock 모델 호출 권한 (<code>bedrock:InvokeModel</code>)</li>
+        <li>(랩별로) Lambda, CloudWatch, IAM 역할 생성 등 추가 권한</li>
+      </ul>
+      <div class="callout warn"><p>학습 환경에서는 넓은 권한으로 시작하고, 프로덕션에서는 최소 권한으로 좁히세요.</p></div>
+
+      <h3>5. AgentCore CLI 설치</h3>
+      <div class="code-wrap"><pre><code>npm install -g @aws/agentcore
+agentcore --version</code></pre></div>
+      <p>프리뷰 기능(Harness, config 기반)을 쓰려면:</p>
+      <div class="code-wrap"><pre><code>npm install -g @aws/agentcore@preview</code></pre></div>
+
+      <h3>6. (선택) Python SDK</h3>
+      <div class="code-wrap"><pre><code>pip install bedrock-agentcore</code></pre></div>
+
+      <h3>준비 완료 체크리스트</h3>
+      <ul class="checklist" data-section="setup">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>node --version</code> → 20 이상</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>python3 --version</code> → 3.10 이상</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>aws sts get-caller-identity</code> → 계정 정보 출력</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">Bedrock 콘솔에서 Claude 모델 액세스 활성화됨</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore --version</code> → 버전 출력</span></label></li>
+      </ul>
+
+      <div class="pager">
+        <a data-go="plan">← 학습 계획</a><span class="spacer"></span>
+        <a data-go="lab01">실습 시작: Lab 01 →</a>
+      </div>
+    </section>
+
+    <!-- ============ LAB 01 ============ -->
+    <section id="lab01">
+      <span class="page-tag">Lab 01 · Runtime</span>
+      <h2 class="page-title">첫 에이전트 배포·호출</h2>
+      <p class="lead">CLI로 에이전트를 스캐폴딩하고 로컬 테스트 후 클라우드에 배포하여 호출까지 완료합니다.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">서비스</div><div class="v">AgentCore Runtime</div></div>
+        <div class="meta-item"><div class="k">예상 시간</div><div class="v">30~60분</div></div>
+        <div class="meta-item"><div class="k">사전 조건</div><div class="v">03 사전 준비 완료</div></div>
+      </div>
+
+      <div class="callout"><span class="t">배경</span><p><strong>AgentCore Runtime</strong>은 에이전트를 위한 서버리스 실행 환경입니다. 각 사용자 세션이 격리된 환경에서 실행되어 데이터 누출을 방지하며, CLI는 내부적으로 AWS CDK로 인프라를 프로비저닝합니다.</p></div>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h4>프로젝트 스캐폴딩</h4>
+        <p>대화형 마법사 또는 플래그로 생성합니다. 마법사는 Framework / Model provider / Memory / Build type을 묻습니다.</p>
+        <div class="code-wrap"><pre><code>agentcore create \
+  --name MyAgent \
+  --framework Strands \
+  --model-provider Bedrock \
+  --memory none \
+  --build CodeZip</code></pre></div>
+        <p>생성되는 구조:</p>
+        <div class="code-wrap"><pre><code>MyAgent/
+├── agentcore/
+│   ├── agentcore.json      <span class="comment"># 리소스 설정 (핵심)</span>
+│   ├── aws-targets.json    <span class="comment"># 배포 대상 계정·리전</span>
+│   └── cdk/                <span class="comment"># CDK 인프라 (자동 관리)</span>
+└── app/
+    └── MyAgent/
+        ├── main.py         <span class="comment"># 에이전트 진입점</span>
+        └── pyproject.toml</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h4>진입점 코드 — SDK 핵심 3줄</h4>
+        <div class="code-wrap"><pre><code>from strands import Agent, tool
+from strands_tools import calculator, current_time
+
+<span class="comment"># 1) AgentCore SDK 임포트</span>
+from bedrock_agentcore.runtime import BedrockAgentCoreApp
+
+<span class="comment"># 2) AgentCore 앱 생성</span>
+app = BedrockAgentCoreApp()
+
+agent = Agent(
+    system_prompt="You are a helpful assistant.",
+    tools=[calculator, current_time],
+)
+
+<span class="comment"># 3) 진입점 함수 지정</span>
+@app.entrypoint
+def invoke(payload):
+    user_message = payload.get("prompt", "")
+    result = agent(user_message)
+    return result.message
+
+if __name__ == "__main__":
+    app.run()</code></pre></div>
+        <div class="callout tip"><p>다른 프레임워크를 쓰려면 진입점 함수 안의 에이전트 호출 부분만 교체하면 됩니다.</p></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h4>로컬 테스트</h4>
+        <div class="code-wrap"><pre><code>cd MyAgent
+agentcore dev</code></pre></div>
+        <p>가상환경 생성·의존성 설치·핫 리로드 서버 시작·브라우저 <strong>agent inspector</strong>를 엽니다. inspector에서 <code>What time is it?</code>, <code>What is 23 * 19?</code>를 입력해 도구 호출을 확인하세요.</p>
+        <p>유용한 플래그: <code>--no-browser</code>(TUI), <code>--logs</code>(로그 tail), <code>--port &lt;N&gt;</code></p>
+      </div></div>
+
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h4>배포</h4>
+        <div class="code-wrap"><pre><code>agentcore deploy</code></pre></div>
+        <p>코드 패키징 → CDK 프로비저닝 → Runtime 엔드포인트 생성 → CloudWatch 로깅 구성. 첫 배포는 CDK 부트스트랩으로 몇 분 걸립니다.</p>
+        <div class="code-wrap"><pre><code>agentcore deploy --plan   <span class="comment"># 변경 미리보기</span>
+agentcore status          <span class="comment"># 상태 확인</span></code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">5</div><div class="step-body">
+        <h4>호출</h4>
+        <div class="code-wrap"><pre><code>agentcore invoke --prompt "Hello, what can you do?"</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">6</div><div class="step-body">
+        <h4>로그와 트레이스 확인</h4>
+        <div class="code-wrap"><pre><code>agentcore logs --since 30m --level error
+agentcore logs --query "timeout"
+agentcore traces list
+agentcore traces get &lt;trace-id&gt;</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">7</div><div class="step-body">
+        <h4>정리 (중요)</h4>
+        <div class="code-wrap"><pre><code>agentcore remove all
+agentcore deploy   <span class="comment"># 빈 상태를 감지해 리소스를 테어다운</span></code></pre></div>
+      </div></div>
+
+      <h3>체크리스트</h3>
+      <ul class="checklist" data-section="lab01">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">프로젝트 스캐폴딩 완료</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore dev</code>로 로컬 도구 호출 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore deploy</code> 성공</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore invoke</code>로 응답 수신</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">로그/트레이스 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">(선택) 리소스 정리</span></label></li>
+      </ul>
+
+      <div class="callout"><span class="t">🔁 반복 루프 (이후 학습의 기본)</span><p><code>main.py 수정</code> → <code>agentcore dev</code> → <code>agentcore deploy</code> → <code>agentcore invoke</code></p></div>
+
+      <div class="pager"><a data-go="setup">← 사전 준비</a><span class="spacer"></span><a data-go="lab02">Lab 02: 메모리 →</a></div>
+    </section>
+
+    <!-- ============ LAB 02 ============ -->
+    <section id="lab02">
+      <span class="page-tag">Lab 02 · Memory</span>
+      <h2 class="page-title">메모리 붙이기</h2>
+      <p class="lead">단기/장기 메모리를 추가해 대화 맥락을 유지하고, 전략으로 장기 메모리를 추출합니다.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">서비스</div><div class="v">AgentCore Memory</div></div>
+        <div class="meta-item"><div class="k">예상 시간</div><div class="v">60분</div></div>
+        <div class="meta-item"><div class="k">사전 조건</div><div class="v">Lab 01 완료</div></div>
+      </div>
+
+      <h3>배경 — 두 종류의 메모리</h3>
+      <table>
+        <thead><tr><th>종류</th><th>설명</th><th>용도</th></tr></thead>
+        <tbody>
+          <tr><td><strong>단기</strong></td><td>한 세션 안의 원시 이벤트(멀티턴 대화)</td><td>같은 대화 내 맥락 유지</td></tr>
+          <tr><td><strong>장기</strong></td><td>세션을 넘어 지속, 전략으로 추출</td><td>선호·경험 학습, 에이전트 간 공유</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn"><p><strong>중요:</strong> 전략이 ACTIVE 된 <em>이후</em> 저장된 대화만 장기 메모리로 추출됩니다. 전략이 없으면 단기 메모리(원시 이벤트)만 저장됩니다. 메모리는 사용 전 <strong>ACTIVE</strong> 상태여야 합니다.</p></div>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h4>메모리 추가</h4>
+        <div class="code-wrap"><pre><code>cd MyAgent
+agentcore add memory   <span class="comment"># 단기만 / 단기+장기 선택</span>
+agentcore deploy</code></pre></div>
+        <p>또는 생성 시 포함: <code>agentcore create ... --memory long-and-short</code></p>
+      </div></div>
+
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h4>단기 메모리로 멀티턴 대화</h4>
+        <div class="code-wrap"><pre><code>agentcore invoke --prompt "내 이름은 Andrew야."
+agentcore invoke --prompt "내 이름이 뭐라고 했지?"</code></pre></div>
+        <p>두 번째 응답에서 "Andrew"를 기억하면 단기 메모리가 동작하는 것입니다.</p>
+      </div></div>
+
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h4>장기 메모리 전략 활성화 (SDK)</h4>
+        <div class="code-wrap"><pre><code>import boto3
+client = boto3.client("bedrock-agentcore-control")
+
+client.update_memory(
+    memoryId="&lt;your-memory-id&gt;",
+    memoryStrategies=[
+        {"userPreferenceMemoryStrategy": {"name": "user-prefs"}},
+        {"summaryMemoryStrategy": {"name": "session-summary"}},
+    ],
+)</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h4>장기 메모리 검증</h4>
+        <div class="code-wrap"><pre><code><span class="comment"># 세션 1: 선호 알려주기</span>
+agentcore invoke --prompt "나는 항상 답변을 한국어로 받고 싶어."
+
+<span class="comment"># 세션 2(새 세션): 선호가 기억되는지 확인</span>
+agentcore invoke --prompt "오늘 날씨에 대해 설명해줘."</code></pre></div>
+        <p>새 세션에서도 한국어 선호가 반영되면 장기 메모리가 동작하는 것입니다.</p>
+      </div></div>
+
+      <h3>설정 시 고려사항</h3>
+      <ul>
+        <li><strong>이벤트 보존 기간</strong> — 단기 메모리 보관 기간 (최대 365일)</li>
+        <li><strong>암호화</strong> — 기본 또는 고객 관리형 KMS 키</li>
+        <li><strong>전략 선택</strong> — 선호 추출(USER_PREFERENCE) / 세션 요약</li>
+        <li><strong>에이전트 간 공유</strong> — 메모리 스토어를 여러 에이전트가 공유 가능</li>
+      </ul>
+
+      <h3>체크리스트</h3>
+      <ul class="checklist" data-section="lab02">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">프로젝트에 메모리 추가 및 배포</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">단기 메모리로 멀티턴 맥락 유지 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">장기 메모리 전략 활성화</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">새 세션에서 장기 메모리 반영 확인</span></label></li>
+      </ul>
+
+      <div class="pager"><a data-go="lab01">← Lab 01</a><span class="spacer"></span><a data-go="lab03">Lab 03: Gateway →</a></div>
+    </section>
+
+    <!-- ============ LAB 03 ============ -->
+    <section id="lab03">
+      <span class="page-tag">Lab 03 · Gateway</span>
+      <h2 class="page-title">Gateway로 도구 연동</h2>
+      <p class="lead">기존 Lambda 함수를 MCP 호환 도구로 변환하고, 에이전트가 이를 호출하게 합니다.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">서비스</div><div class="v">AgentCore Gateway</div></div>
+        <div class="meta-item"><div class="k">예상 시간</div><div class="v">90분</div></div>
+        <div class="meta-item"><div class="k">사전 조건</div><div class="v">Lab 01 완료</div></div>
+      </div>
+
+      <div class="callout"><span class="t">배경</span><p><strong>Gateway</strong>는 기존 API·Lambda·서비스를 <strong>MCP 호환 도구</strong>로 변환하여 코드 재작성 없이 에이전트가 사용하게 합니다. 기존 MCP 서버에 직접 연결도 가능합니다.</p></div>
+
+      <h4>지원하는 타겟 유형</h4>
+      <table>
+        <thead><tr><th>타겟</th><th>설명</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Lambda</strong></td><td>Lambda ARN + 툴 스키마로 도구 노출</td></tr>
+          <tr><td><strong>OpenAPI</strong></td><td>OpenAPI 스펙 REST API</td></tr>
+          <tr><td><strong>Smithy</strong></td><td>Smithy 모델 정의</td></tr>
+          <tr><td><strong>HTTP / MCP server</strong></td><td>HTTP 런타임 또는 외부 MCP 서버 URL 직접 연결</td></tr>
+        </tbody>
+      </table>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h4>도구로 쓸 Lambda 준비</h4>
+        <div class="code-wrap"><pre><code><span class="comment"># get_orders Lambda — 고객 ID로 주문 조회</span>
+def lambda_handler(event, context):
+    customer_id = event.get("customer_id")
+    if customer_id == 123:
+        return {"orders": [{
+            "order_id": 1234,
+            "items": ["smartphone", "USB-C charger"],
+            "date": "20250607",
+        }]}
+    return {"message": "no order found"}</code></pre></div>
+        <p>배포 후 ARN 메모: <code>arn:aws:lambda:&lt;region&gt;:&lt;account&gt;:function:get_orders</code></p>
+      </div></div>
+
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h4>Gateway 추가</h4>
+        <div class="code-wrap"><pre><code>cd MyAgent
+agentcore add gateway
+agentcore deploy</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h4>Lambda 타겟 등록 (툴 스키마 정의)</h4>
+        <div class="code-wrap"><pre><code>from bedrock_agentcore_starter_toolkit import GatewayClient
+client = GatewayClient()
+
+client.create_gateway_target(
+    gateway_id="&lt;your-gateway-id&gt;",
+    name="order-tools",
+    target_type="lambda",
+    lambda_arn="arn:aws:lambda:us-east-1:123456789012:function:get_orders",
+    tool_schema=[{
+        "name": "get_orders",
+        "description": "Get orders for a given customer ID",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "customer_id": {"type": "integer", "description": "The customer's numeric ID"}
+            },
+            "required": ["customer_id"],
+        },
+    }],
+)</code></pre></div>
+        <div class="callout tip"><p>툴 스키마의 <code>name</code>/<code>description</code>/<code>inputSchema</code>가 모델이 도구를 언제·어떻게 호출할지 판단하는 근거입니다. 명확하게 작성하세요.</p></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h4>에이전트에서 Gateway 도구 사용</h4>
+        <div class="code-wrap"><pre><code>from strands import Agent
+from strands.tools.mcp import MCPClient
+
+gateway_url = "https://&lt;gateway-id&gt;.gateway.bedrock-agentcore.&lt;region&gt;.amazonaws.com/mcp"
+mcp_client = MCPClient(gateway_url)
+
+agent = Agent(
+    system_prompt="고객 주문 문의를 돕는 어시스턴트입니다.",
+    tools=mcp_client.list_tools(),
+)</code></pre></div>
+        <div class="callout warn"><p>실제 연결 코드는 프레임워크·SDK 버전에 따라 다릅니다. 공식 샘플의 Gateway 예제를 참고하세요.</p></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">5</div><div class="step-body">
+        <h4>테스트</h4>
+        <div class="code-wrap"><pre><code>agentcore dev
+<span class="comment"># inspector:  "customer 123의 주문을 알려줘"</span>
+agentcore traces get &lt;trace-id&gt;   <span class="comment"># 도구 호출 단계 확인</span></code></pre></div>
+      </div></div>
+
+      <h3>체크리스트</h3>
+      <ul class="checklist" data-section="lab03">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">도구로 노출할 Lambda 준비</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">Gateway 추가 및 배포</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">Lambda 타겟 + 툴 스키마 등록</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">에이전트가 Gateway 도구를 호출함을 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">트레이스에서 도구 호출 단계 검사</span></label></li>
+      </ul>
+
+      <div class="pager"><a data-go="lab02">← Lab 02</a><span class="spacer"></span><a data-go="lab04">Lab 04: 빌트인 도구 →</a></div>
+    </section>
+
+    <!-- ============ LAB 04 ============ -->
+    <section id="lab04">
+      <span class="page-tag">Lab 04 · Built-in Tools</span>
+      <h2 class="page-title">빌트인 도구 (Code Interpreter & Browser)</h2>
+      <p class="lead">격리된 샌드박스에서 코드를 실행하고, 관리형 브라우저로 웹과 상호작용합니다.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">서비스</div><div class="v">Code Interpreter, Browser</div></div>
+        <div class="meta-item"><div class="k">예상 시간</div><div class="v">60~90분</div></div>
+        <div class="meta-item"><div class="k">사전 조건</div><div class="v">Lab 01 완료</div></div>
+      </div>
+
+      <table>
+        <thead><tr><th>도구</th><th>설명</th><th>대표 용도</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Code Interpreter</strong></td><td>격리 샌드박스 코드 실행 (Python/JS/TS)</td><td>계산·데이터 분석·시각화</td></tr>
+          <tr><td><strong>Browser</strong></td><td>클라우드 관리형 브라우저 런타임</td><td>폼 입력·탐색·정보 추출</td></tr>
+        </tbody>
+      </table>
+      <h4>네트워크 모드 (공통)</h4>
+      <table>
+        <thead><tr><th>모드</th><th>설명</th></tr></thead>
+        <tbody>
+          <tr><td><code>sandbox</code></td><td>외부 네트워크 차단, 가장 안전</td></tr>
+          <tr><td><code>public</code></td><td>관리형 인터넷 액세스</td></tr>
+          <tr><td><code>VPC</code></td><td>고객 VPC 내 리소스 접근</td></tr>
+        </tbody>
+      </table>
+      <p>Code Interpreter 기본 실행 시간은 최대 15분, 최대 8시간까지 연장 가능합니다.</p>
+
+      <h3>Part A — Code Interpreter (Strands)</h3>
+      <div class="code-wrap"><pre><code>from strands import Agent
+from bedrock_agentcore.tools.code_interpreter import CodeInterpreterTool
+
+code_tool = CodeInterpreterTool(
+    name="python-sandbox",
+    network_mode="sandbox",
+    language="python",
+)
+agent = Agent(
+    system_prompt="데이터 분석을 돕는 어시스턴트입니다. 계산은 코드로 수행하세요.",
+    tools=[code_tool],
+)
+result = agent("1부터 100까지 소수의 합을 계산해줘.")
+print(result.message)</code></pre></div>
+
+      <h4>SDK(boto3)로 세밀하게 제어</h4>
+      <div class="code-wrap"><pre><code>import boto3
+client = boto3.client("bedrock-agentcore")
+
+session = client.start_code_interpreter_session(
+    codeInterpreterIdentifier="aws.codeinterpreter.v1",
+    name="analysis-session",
+)
+sid = session["sessionId"]
+
+resp = client.invoke_code_interpreter(
+    codeInterpreterIdentifier="aws.codeinterpreter.v1",
+    sessionId=sid,
+    arguments={"language": "python",
+               "code": "print(sum(i for i in range(2,101) if all(i%j for j in range(2,i))))"},
+)
+for event in resp["stream"]:
+    print(event)
+
+client.stop_code_interpreter_session(
+    codeInterpreterIdentifier="aws.codeinterpreter.v1", sessionId=sid)</code></pre></div>
+
+      <h3>Part B — Browser (Strands)</h3>
+      <p>Browser 도구는 Playwright, BrowserUse 같은 자동화 프레임워크와 함께 동작합니다.</p>
+      <div class="code-wrap"><pre><code>from strands import Agent
+from bedrock_agentcore.tools.browser import BrowserTool
+
+browser_tool = BrowserTool(name="web-browser", network_mode="public")
+agent = Agent(
+    system_prompt="웹에서 정보를 찾아 요약하는 어시스턴트입니다.",
+    tools=[browser_tool],
+)
+result = agent("example.com 페이지의 제목을 알려줘.")
+print(result.message)</code></pre></div>
+
+      <div class="callout tip"><span class="t">💡 통합 아이디어</span><p>Browser로 웹 데이터 수집 → Code Interpreter로 집계·시각화하는 리서치 에이전트를 만들 수 있습니다.</p></div>
+
+      <h3>체크리스트</h3>
+      <ul class="checklist" data-section="lab04">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">에이전트가 코드 실행으로 정확한 계산 결과 반환</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">샌드박스 모드에서 외부 네트워크 차단 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">에이전트가 브라우저로 페이지 정보 추출</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">트레이스에서 도구 호출 단계 확인</span></label></li>
+      </ul>
+
+      <div class="pager"><a data-go="lab03">← Lab 03</a><span class="spacer"></span><a data-go="lab05">Lab 05: Identity & 관측성 →</a></div>
+    </section>
+
+    <!-- ============ LAB 05 ============ -->
+    <section id="lab05">
+      <span class="page-tag">Lab 05 · Identity & Observability</span>
+      <h2 class="page-title">Identity & Observability</h2>
+      <p class="lead">인증(인바운드/아웃바운드)을 구성하고, 관측성을 켜서 실행 경로를 추적·디버깅합니다.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><div class="k">서비스</div><div class="v">Identity, Observability</div></div>
+        <div class="meta-item"><div class="k">예상 시간</div><div class="v">90분</div></div>
+        <div class="meta-item"><div class="k">사전 조건</div><div class="v">Lab 01 완료</div></div>
+      </div>
+
+      <h3>Part A — Identity (인증·자격증명)</h3>
+      <p><strong>AgentCore Identity</strong>는 에이전트·워크로드의 ID와 인증·자격증명을 관리합니다. 각 에이전트는 고유 ARN을 받습니다.</p>
+      <table>
+        <thead><tr><th>방향</th><th>설명</th><th>수단</th></tr></thead>
+        <tbody>
+          <tr><td><strong>인바운드</strong></td><td>호출자가 에이전트에 인증</td><td>AWS IAM, JWT</td></tr>
+          <tr><td><strong>아웃바운드</strong></td><td>에이전트가 외부 서비스 접근</td><td>OAuth 2.0 토큰, API 키</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><strong>토큰 볼트</strong> — OAuth 토큰·자격증명·API 키를 AWS KMS로 암호화 저장</li>
+        <li><strong>OAuth 2.0</strong> — M2M, 사용자 위임 모두 지원</li>
+        <li><strong>IdP 호환</strong> — Cognito, Okta, Microsoft Entra ID, Auth0</li>
+      </ul>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h4>비-Bedrock 공급자용 자격증명 추가</h4>
+        <div class="code-wrap"><pre><code>cd MyAgent
+agentcore add credential   <span class="comment"># API 키 또는 OAuth 공급자 등록</span>
+agentcore deploy</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h4>아웃바운드 OAuth 공급자 등록 (예: GitHub)</h4>
+        <div class="code-wrap"><pre><code>import boto3
+client = boto3.client("bedrock-agentcore-control")
+
+client.create_oauth2_credential_provider(
+    name="github-provider",
+    credentialProviderVendor="GithubOauth2",
+    oauth2ProviderConfigInput={
+        "githubOauth2ProviderConfig": {
+            "clientId": "&lt;client-id&gt;",
+            "clientSecret": "&lt;client-secret&gt;",
+        }
+    },
+)</code></pre></div>
+        <p>에이전트 코드에서는 ARN으로 참조하여 토큰을 가져옵니다 (볼트가 저장·갱신 관리).</p>
+      </div></div>
+
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h4>인바운드 인증 구성</h4>
+        <p>호출자가 IAM 또는 JWT로 인증하도록 설정합니다. JWT의 경우 신뢰할 IdP(예: Cognito)의 디스커버리 URL과 허용 audience를 지정합니다.</p>
+      </div></div>
+
+      <h3>Part B — Observability (관측성)</h3>
+      <p><strong>Observability</strong>는 OTEL 호환 형식으로 트레이스·로그·메트릭을 방출하고 <strong>CloudWatch</strong>와 통합됩니다. Runtime/Memory/Gateway/도구/Identity에 빌트인 메트릭을 제공합니다.</p>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h4>CloudWatch Transaction Search 활성화 (1회성)</h4>
+        <p>전체 관측성 데이터(메트릭·스팬·트레이스)를 보려면 한 번 활성화해야 합니다.</p>
+        <ol><li>CloudWatch 콘솔 → <strong>Application Signals</strong> → <strong>Transaction Search</strong></li><li>Transaction Search 활성화 (X-Ray 트레이스 수집)</li></ol>
+      </div></div>
+
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h4>커스텀 계측 (선택, ADOT)</h4>
+        <div class="code-wrap"><pre><code><span class="comment"># pip install aws-opentelemetry-distro</span>
+opentelemetry-instrument python app/MyAgent/main.py</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h4>CLI로 트레이스·로그 확인</h4>
+        <div class="code-wrap"><pre><code>agentcore logs --since 30m --level error
+agentcore traces list
+agentcore traces get &lt;trace-id&gt;</code></pre></div>
+      </div></div>
+
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h4>CloudWatch 대시보드에서 확인</h4>
+        <ul>
+          <li><strong>GenAI Observability</strong> 대시보드 — 에이전트 실행 경로 시각화</li>
+          <li><strong>Identities</strong> 대시보드 — 아웃바운드 인증 요청, OAuth/API 키 fetch 수, 에러율</li>
+          <li>트레이스 드릴다운으로 지연·실패 원인 분석</li>
+        </ul>
+      </div></div>
+
+      <h3>체크리스트</h3>
+      <ul class="checklist" data-section="lab05">
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">API 키/OAuth 자격증명 공급자 등록</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">에이전트가 ARN으로 외부 서비스 토큰 가져와 호출 성공</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">CloudWatch Transaction Search 활성화</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt"><code>agentcore traces</code>로 실행 경로 확인</span></label></li>
+        <li><label><input type="checkbox"><span class="box"></span><span class="txt">의도적 에러를 유발해 디버깅 흐름 체험</span></label></li>
+      </ul>
+
+      <div class="callout tip"><span class="t">🎓 다음 단계</span><p>배운 것을 결합해 <strong>02 학습 계획</strong>의 7단계 통합 미니 프로젝트(고객 지원 어시스턴트)에 도전하세요.</p></div>
+
+      <div class="pager"><a data-go="lab04">← Lab 04</a><span class="spacer"></span><a data-go="overview">처음으로 ↑</a></div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  const STORAGE_KEY = "agentcore-study-progress-v1";
+  const navLinks = document.querySelectorAll(".nav a");
+  const sections = document.querySelectorAll("section");
+
+  /* ---------- Navigation ---------- */
+  function show(id) {
+    sections.forEach(s => s.classList.toggle("active", s.id === id));
+    navLinks.forEach(a => a.classList.toggle("active", a.dataset.target === id));
+    window.scrollTo({ top: 0, behavior: "instant" });
+    document.querySelector(".sidebar").classList.remove("open");
+    history.replaceState(null, "", "#" + id);
+  }
+  navLinks.forEach(a => a.addEventListener("click", e => { e.preventDefault(); show(a.dataset.target); }));
+  document.querySelectorAll("[data-go]").forEach(a =>
+    a.addEventListener("click", e => { e.preventDefault(); show(a.dataset.go); }));
+
+  /* ---------- Copy buttons ---------- */
+  document.querySelectorAll(".code-wrap").forEach(wrap => {
+    const btn = document.createElement("button");
+    btn.className = "copy-btn"; btn.textContent = "복사";
+    btn.addEventListener("click", () => {
+      const code = wrap.querySelector("code").innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        btn.textContent = "복사됨 ✓"; btn.classList.add("copied");
+        setTimeout(() => { btn.textContent = "복사"; btn.classList.remove("copied"); }, 1500);
+      });
+    });
+    wrap.appendChild(btn);
+  });
+
+  /* ---------- Progress (checkboxes + localStorage) ---------- */
+  const checks = [];
+  document.querySelectorAll(".checklist[data-section]").forEach(list => {
+    const sec = list.dataset.section;
+    list.querySelectorAll('input[type="checkbox"]').forEach((cb, i) => {
+      cb.dataset.key = sec + "-" + i;
+      checks.push(cb);
+      cb.addEventListener("change", saveProgress);
+    });
+  });
+
+  function saveProgress() {
+    const state = {};
+    checks.forEach(cb => { if (cb.checked) state[cb.dataset.key] = 1; });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    updateUI();
+  }
+  function loadProgress() {
+    let state = {};
+    try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch(e) {}
+    checks.forEach(cb => { cb.checked = !!state[cb.dataset.key]; });
+    updateUI();
+  }
+  function updateUI() {
+    const total = checks.length;
+    const done = checks.filter(c => c.checked).length;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    document.getElementById("fill").style.width = pct + "%";
+    document.getElementById("pct").textContent = pct + "%";
+    // per-section nav dots
+    const secDone = {};
+    document.querySelectorAll(".checklist[data-section]").forEach(list => {
+      const sec = list.dataset.section;
+      const cbs = [...list.querySelectorAll('input')];
+      const allDone = cbs.length && cbs.every(c => c.checked);
+      secDone[sec] = secDone[sec] === undefined ? allDone : (secDone[sec] && allDone);
+    });
+    navLinks.forEach(a => {
+      const t = a.dataset.target;
+      a.classList.toggle("done", !!secDone[t]);
+    });
+  }
+  function resetProgress() {
+    if (!confirm("모든 진행 상황을 초기화할까요?")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    checks.forEach(cb => cb.checked = false);
+    updateUI();
+  }
+  window.resetProgress = resetProgress;
+
+  /* ---------- Init ---------- */
+  loadProgress();
+  const hash = location.hash.replace("#", "");
+  if (hash && document.getElementById(hash)) show(hash);
+</script>
+</body>
+</html>
